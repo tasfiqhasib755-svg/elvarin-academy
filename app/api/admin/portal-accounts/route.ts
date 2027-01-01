@@ -25,6 +25,17 @@ function error(message: string, status = 400) {
   return reply({ error: message }, status);
 }
 
+// Put the one-time token in a fragment, which is not sent in an HTTP request.
+// The setup page verifies it only after an explicit user action.
+function setupDetails(redirectTo: string, properties: { hashed_token?: string; email_otp?: string }) {
+  const token = properties.hashed_token;
+  if (!token) throw new Error("Missing activation token");
+  const link = new URL(redirectTo);
+  link.hash = new URLSearchParams({ setup_token: token }).toString();
+  return { action_link: link.toString(), setup_code: properties.email_otp || "" };
+}
+
+
 export async function POST(request: Request) {
 
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
@@ -201,7 +212,7 @@ export async function POST(request: Request) {
         options: { redirectTo }
       });
 
-      if (linkError || !link?.properties?.action_link) {
+      if (linkError || !link?.properties?.hashed_token) {
         return error(
           "Could not prepare the access link. Try again later.",
           502
@@ -210,7 +221,7 @@ export async function POST(request: Request) {
 
       return reply({
         email: targetEmail,
-        action_link: link.properties.action_link
+        ...setupDetails(redirectTo, link.properties)
       });
     }
 
@@ -415,14 +426,14 @@ export async function POST(request: Request) {
 
       if (
         activationError ||
-        !link?.properties?.action_link
+        !link?.properties?.hashed_token
       ) {
         throw new Error("activation");
       }
 
       return reply({
         email,
-        action_link: link.properties.action_link
+        ...setupDetails(redirectTo, link.properties)
       }, 201);
 
     } catch {

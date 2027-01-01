@@ -5,6 +5,7 @@ import type {Session} from "@supabase/supabase-js";
 import {clone,defaultSite,emptyData,type Data,type Role,type Row,type Site} from "../lib/model";
 import {configured,supabase,demoRole,setDemoRole,getRole,publicSite,list,dataFor} from "../lib/store";
 import {PublicView,Brand} from "./Public";
+import {clearDraft} from "../lib/portalDraft";
 import Admin,{Attendance,Exams,Homework,TableView,type Run,currency} from "./Admin";
 export default function Academy({initialPage="home",initialAdmin="dashboard"}:{initialPage?:string;initialAdmin?:string}){
   const [site,setSite]=useState<Site>(clone(defaultSite)),[notices,setNotices]=useState<Row[]>([]),[data,setData]=useState<Data>(clone(emptyData));
@@ -28,7 +29,7 @@ export default function Academy({initialPage="home",initialAdmin="dashboard"}:{i
   const refresh=useCallback(async()=>{await loadPublic();if(role&&protectedArea){const d=await dataFor(role);setData(d)}},[role,protectedArea,loadPublic]);
   useEffect(()=>{setLoaded(false);setData(clone(emptyData));if(!role||!protectedArea||(initialPage==="admin"&&role!=="admin"))return;let active=true;dataFor(role).then(d=>{if(active){setData(d);setLoaded(true)}}).catch(e=>{if(active){setMessage("Data unavailable: "+e.message);setLoaded(true)}});return()=>{active=false}},[role,protectedArea,initialPage]);
   const run:Run=async(work,success="Saved.")=>{if(running.current)return false;running.current=true;setBusy(true);setMessage("");try{await work();try{await refresh()}catch(e){setMessage("Saved, but refresh failed. Reload the page.");return true}setMessage(success);return true}catch(e){setMessage(e instanceof Error?e.message:"Operation failed.");return false}finally{running.current=false;setBusy(false)}};
-  async function logout(){if(supabase){const {error}=await supabase.auth.signOut();if(error){setMessage(error.message);return}}else setDemoRole(null);setRole(null);setData(clone(emptyData));setMessage("Signed out.")}
+  async function logout(){if(session?.user.id)clearDraft(session.user.id);if(supabase){const {error}=await supabase.auth.signOut();if(error){setMessage(error.message);return}}else setDemoRole(null);setRole(null);setData(clone(emptyData));setMessage("Signed out.")}
   const loggedIn=Boolean(configured?session:role);
   const login=<Login admin={initialPage==="admin"} message={message} onLogin={async(email,password)=>{if(!supabase)return;setMessage("");const {error}=await supabase.auth.signInWithPassword({email,password});if(error)setMessage(error.message)}} onDemo={r=>{setDemoRole(r);setRole(r);setMessage("")}}/>;
   const awaiting=!ready||!roleReady;
